@@ -18,6 +18,7 @@ button:hover:not(:disabled){border-color:var(--am)}button:disabled{opacity:.4;cu
 .none{color:#b9b4a6;font-size:13px;padding:4px 0}#pl{font-size:14px;margin-bottom:6px}#msg{color:var(--am);min-height:1.2em}
 #res{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,22,25,.72)}#res div{background:var(--pn);border:1px solid var(--am);padding:26px 34px;text-align:center;display:grid;gap:12px;min-width:270px}#res h2{margin:0;font-size:34px;letter-spacing:.05em}#res p{margin:0}
 .hide{display:none!important}.o{color:var(--or)}.b{color:var(--bl)}
+.by{display:block;font-size:13px;font-weight:400;letter-spacing:.04em;text-transform:none;margin-top:2px}.by a{color:inherit;text-decoration:underline}.by a:hover{opacity:.8}
 </style></head><body>
 <div id="ui" class="hide"><h2 id="who"></h2><div id="pl"></div><div id="bar"><i></i></div><div id="pts"></div>
 <div class="g"><span></span><button data-op="f" title="W">Forward</button><span></span>
@@ -28,7 +29,7 @@ button:hover:not(:disabled){border-color:var(--am)}button:disabled{opacity:.4;cu
 <label style="display:block;margin-top:8px">Zoom<input id="zoom" type="range" min="0.5" max="2.5" step="0.05" value="1" style="width:100%"></label>
 <button id="view" style="margin-top:8px">View: isometric</button></div>
 <div id="res" class="hide"><div><h2></h2><p></p><button id="again">New game</button><button id="close">View board</button></div></div>
-<div id="lobby"><div><h1>Panzerchess</h1>
+<div id="lobby"><div><h1>Panzerchess<span class="by">by <a href="https://ag.adam-g-99c.workers.dev/">AdamG</a></span></h1>
 <input id="name" placeholder="Your name" maxlength="16" autocomplete="off">
 <h3>Open games</h3><div id="list"><div class="none">Loading…</div></div>
 <h3>Create a game</h3>
