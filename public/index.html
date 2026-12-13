@@ -16,7 +16,7 @@ button:hover:not(:disabled){border-color:var(--am)}button:disabled{opacity:.4;cu
 #lobby>div{width:min(380px,92vw);max-height:96vh;overflow:auto;display:grid;gap:10px;align-content:start}#lobby h1{margin:0;font-size:34px;letter-spacing:.06em}#lobby h3{margin:6px 0 0;font-size:14px;letter-spacing:.08em;color:#b9b4a6;text-transform:uppercase}
 .row{display:flex;align-items:center;gap:8px;background:var(--pn);border:1px solid #444b52;padding:7px 9px;margin-bottom:4px}.row b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small{color:#b9b4a6}
 .none{color:#b9b4a6;font-size:13px;padding:4px 0}#pl{font-size:14px;margin-bottom:6px}#msg{color:var(--am);min-height:1.2em}
-#res{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,22,25,.72)}#res div{background:var(--pn);border:1px solid var(--am);padding:26px 34px;text-align:center;display:grid;gap:12px;min-width:270px}#res h2{margin:0;font-size:34px;letter-spacing:.05em}#res p{margin:0}
+#res,#conf{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,22,25,.72)}#res div,#conf div{background:var(--pn);border:1px solid var(--am);padding:26px 34px;text-align:center;display:grid;gap:12px;min-width:270px}#res h2,#conf h2{margin:0;font-size:34px;letter-spacing:.05em}#res p,#conf p{margin:0}#surr{width:100%;margin-top:6px;border-color:#8a4b3a}
 .hide{display:none!important}.o{color:var(--or)}.b{color:var(--bl)}
 .by{display:block;font-size:13px;font-weight:400;letter-spacing:.04em;text-transform:none;margin-top:2px}.by a{color:inherit;text-decoration:underline}.by a:hover{opacity:.8}
 </style></head><body>
@@ -25,10 +25,11 @@ button:hover:not(:disabled){border-color:var(--am)}button:disabled{opacity:.4;cu
 <button data-op="l" title="Q">Hull ⟲</button><button data-op="b" title="S">Reverse</button><button data-op="r" title="E">Hull ⟳</button>
 <button data-op="tl" title="A">Turret ⟲</button><button data-op="fire" title="F">Fire</button><button data-op="tr" title="D">Turret ⟳</button></div>
 <div id="tgt" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0 0 8px;font-size:13px"></div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px"><button id="end">End turn</button><button id="undo" disabled>Undo (Z)</button></div><div id="log"></div><div style="display:flex;gap:6px;margin-top:8px;align-items:center"><button id="snd">Sound: on</button><input id="vol" type="range" min="1" max="3" step="1" value="2" style="flex:1" title="Volume"></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px"><button id="end">End turn</button><button id="undo" disabled>Undo (Z)</button></div><button id="surr">Surrender</button><div id="log"></div><div style="display:flex;gap:6px;margin-top:8px;align-items:center"><button id="snd">Sound: on</button><input id="vol" type="range" min="1" max="3" step="1" value="2" style="flex:1" title="Volume"></div>
 <label style="display:block;margin-top:8px">Zoom<input id="zoom" type="range" min="0.5" max="2.5" step="0.05" value="1" style="width:100%"></label>
 <button id="view" style="margin-top:8px">View: isometric</button></div>
 <div id="res" class="hide"><div><h2></h2><p></p><button id="again">New game</button><button id="close">View board</button></div></div>
+<div id="conf" class="hide"><div><h2>Surrender?</h2><p>Your opponent wins this game.</p><button id="yes">Surrender</button><button id="no">Keep fighting</button></div></div>
 <div id="lobby"><div><h1>Panzerchess<span class="by">by <a href="https://ag.adam-g-99c.workers.dev/">AdamG</a></span></h1>
 <input id="name" placeholder="Your name" maxlength="16" autocomplete="off">
 <h3>Open games</h3><div id="list"><div class="none">Loading…</div></div>
@@ -37,6 +38,9 @@ button:hover:not(:disabled){border-color:var(--am)}button:disabled{opacity:.4;cu
 <label>I play <select id="side"><option value="first">first (orange)<option value="second">second (blue)</select></label>
 <label><input type="checkbox" id="priv"> Private (hidden from the list, invite link only)</label>
 <button id="create">Create game</button>
+<h3>Play the computer</h3>
+<label>Difficulty <select id="lvl"><option value="easy">Easy<option value="normal">Normal<option value="hard" selected>Hard</select></label>
+<button id="cpu">Play vs computer</button><small style="color:#b9b4a6">Uses the turn timer and side chosen above.</small>
 <h3>Have a code?</h3>
 <div style="display:flex;gap:6px"><input id="code" placeholder="Game code" maxlength="8" style="flex:1;min-width:0"><button id="join">Join</button></div><div id="msg"></div>
 <button id="rules">Rules (PDF)</button>
@@ -54,6 +58,7 @@ const FILES={LT:['LT_Hull','LT_Turret'],MT:['MT_Hull','MT_Turret'],HT:['HT_Hull'
 const $=s=>document.querySelector(s);let zoom=1,game=null,tok=null,id=null,sel=null,es=null,off=0,iso=true,seat=0,pick=null; // pick = ids of enemy tanks offered as targets after pressing Fire
 const SND={click:'click-sound',move:'tank-move-rotate',turret:'tank-turret-rotate',shot:'tank-shot',kill:'tank-destroyed',miss:'ricochet',end:'end-turn-sound',undo:'undo-sound'};
 const AUD={};for(const k in SND){AUD[k]=new Audio('sounds/'+SND[k]+'.wav');AUD[k].preload='auto'}
+let bot=null,botDone=null,thinking=false,aiW=null; // bot = {tok,level,seat} when playing the computer (it runs in this browser, not on the server)
 let shown=0,snd=localStorage.pcSnd!=='0',vol=+(localStorage.pcVol||2),lastEv=null;const VOL=[0,.25,.6,1];
 function play(k,delay=0){if(!snd)return;setTimeout(()=>{const a=AUD[k].cloneNode();a.volume=VOL[vol];a.play().catch(()=>{})},delay)}
 const renderer=new T.WebGLRenderer({antialias:true});document.body.prepend(renderer.domElement);
@@ -112,13 +117,17 @@ function connect(){if(es)es.close();lastEv=null;es=new EventSource(`/api/events?
   es.onmessage=e=>{game=JSON.parse(e.data);const ev=game.ev;
     if(ev){if(lastEv!==null&&ev.n>lastEv){if(ev.k==='kill'||ev.k==='miss'){play('shot');play(ev.k,500);flash(ev.u)}else play(ev.k)}lastEv=ev.n}else if(lastEv===null)lastEv=0;
     off=game.now-Date.now();seat=game.you;if(!game.cur&&sel&&!game.units.some(u=>u.id===sel))sel=null;
-    if(game.cur&&game.turn===seat)sel=game.cur.id;setCam();sync();ui()};
+    if(game.cur&&game.turn===seat)sel=game.cur.id;setCam();sync();ui();botTurn()};
   es.onerror=async()=>{if(es.readyState!==2)return;const r=await post('act',{id,token:tok,op:'ping'}).catch(()=>null);
     if(r&&r.error==='Game not found'){delete localStorage['pc'+id];location.href=location.pathname;return}setTimeout(connect,2000)}}
-function enter(r){if(r.error){$('#msg').textContent=r.error;return}id=r.id;tok=r.token;localStorage['pc'+id]=tok;location.hash=id;
+function enter(r){if(r.error){$('#msg').textContent=r.error;return}id=r.id;tok=r.token;localStorage['pc'+id]=tok;location.hash=id;try{bot=JSON.parse(localStorage['pcbot'+id]||'null')}catch{bot=null}
   $('#lobby').classList.add('hide');$('#ui').classList.remove('hide');fit();connect()}
 const getName=()=>{const v=$('#name').value.trim();if(!v){$('#msg').textContent='Enter your name first';$('#name').focus();return null}localStorage.pcName=v;return v};
 $('#name').value=localStorage.pcName||'';
+$('#cpu').onclick=async()=>{const name=getName();if(!name)return;const lv=$('#lvl').value;
+  const r=await post('create',{name,timer:+$('#timer').value,side:$('#side').value,priv:true});if(r.error)return enter(r);
+  const b=await post('join',{id:r.id,name:'Computer ('+lv[0].toUpperCase()+lv.slice(1)+')'});if(b.error)return enter(b);
+  localStorage['pcbot'+r.id]=JSON.stringify({tok:b.token,level:lv,seat:b.seat});enter(r)};
 $('#create').onclick=async()=>{const name=getName();if(!name)return;enter(await post('create',{name,timer:+$('#timer').value,side:$('#side').value,priv:$('#priv').checked}))};
 async function joinGame(c){c=String(c||'').trim().toUpperCase();if(!c){$('#msg').textContent='Enter a game code';return}
   if(localStorage['pc'+c])return enter({id:c,token:localStorage['pc'+c]}); // your own game / reconnect
@@ -163,8 +172,15 @@ $('#undo').onclick=()=>act('undo');
 $('#snd').onclick=()=>{snd=!snd;localStorage.pcSnd=snd?1:0;$('#snd').textContent='Sound: '+(snd?'on':'off')};
 $('#snd').textContent='Sound: '+(snd?'on':'off');$('#vol').value=vol;
 $('#vol').oninput=e=>{vol=+e.target.value;localStorage.pcVol=vol;play('click')};
+// surrender / leave: ends the game for both players (opponent wins) and returns to the main page
+function leave(){if(es)es.close();if(aiW)aiW.terminate();delete localStorage['pc'+id];delete localStorage['pcbot'+id];location.href=location.pathname}
+$('#surr').onclick=()=>{if(!game||game.status==='over')return leave();const w=game.status==='waiting';
+  $('#conf h2').textContent=w?'Cancel game?':'Surrender?';$('#conf p').textContent=w?'The game is removed and you return to the main page.':'Your opponent wins this game and you return to the main page.';
+  $('#yes').textContent=w?'Cancel game':'Surrender';$('#conf').classList.remove('hide')};
+$('#no').onclick=()=>$('#conf').classList.add('hide');
+$('#yes').onclick=async()=>{$('#yes').disabled=true;await post('act',{id,token:tok,op:'resign'}).catch(()=>{});leave()};
 const KEY={z:'undo',w:'f',s:'b',q:'l',e:'r',a:'tl',d:'tr',f:'fire',Enter:'end'};
-addEventListener('keydown',e=>{if(e.key==='Escape')clearPick();if(KEY[e.key]&&e.target.tagName!=='INPUT')run(KEY[e.key])});
+addEventListener('keydown',e=>{if(!$('#conf').classList.contains('hide')){if(e.key==='Escape')$('#conf').classList.add('hide');return}if(e.key==='Escape')clearPick();if(KEY[e.key]&&e.target.tagName!=='INPUT')run(KEY[e.key])});
 const ray=new T.Raycaster();
 renderer.domElement.onpointerdown=e=>{if(!game)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),cam);
   const hit=ray.intersectObjects(Object.values(meshes),true)[0];if(!hit){clearPick();return}const u=game.units.find(v=>v.id===hit.object.userData.uid);if(!u)return;
@@ -174,12 +190,24 @@ function ui(){const g=game,mine=g.turn===seat;if(pick&&(!mine||g.status!=='play'
   const c=g.cur&&mine?g.cur:null,u=g.units.find(v=>v.id===(c?c.id:sel)),S={A:[1,2,0],LT:[3,3,3],MT:[2,3,2],HT:[2,2,1],TD:[2,1,0]}[u&&u.t];
   const N=g.names||['',''],pl=$('#pl');pl.textContent='';[0,1].forEach(i=>{const sp=document.createElement('span');sp.className=i?'b':'o';sp.textContent=(N[i]||'waiting…')+(i===seat?' (you)':'');if(i)pl.append(' vs ');pl.append(sp)});
   $('#pts').textContent=g.status==='waiting'?(g.priv?'Private game: share this page address (with #'+g.id+') to invite an opponent.':'Waiting for an opponent. Your game is listed in the lobby, or share this page address (with #'+g.id+').'):
-    u&&mine?`${u.t}: moves ${c?(c.ex?0:S[0]-c.sp):S[0]} · hull ${S[1]-(c?c.ta:0)} · turret ${S[2]-(c?c.tu:0)} · ${c&&c.fired?'fired':'gun ready'}`:mine?'Click one of your tanks':'';
-  document.querySelectorAll('button[data-op],#end').forEach(b=>b.disabled=!mine||g.status!=='play');$('#undo').disabled=!(mine&&g.status==='play'&&g.undo);result(g);
-  $('#log').innerHTML=g.log.slice().reverse().join('<br>')+(g.online[seat^1]||g.status==='waiting'?'':'<br><i>Opponent disconnected</i>')}
+    u&&mine?`${u.t}: moves ${c?(c.ex?0:S[0]-c.sp):S[0]} · hull ${S[1]-(c?c.ta:0)} · turret ${S[2]-(c?c.tu:0)} · ${c&&c.fired?'fired':'gun ready'}`:mine?'Click one of your tanks':bot&&g.status==='play'?'Computer is thinking…':'';
+  document.querySelectorAll('button[data-op],#end').forEach(b=>b.disabled=!mine||g.status!=='play');$('#undo').disabled=!(mine&&g.status==='play'&&g.undo);$('#surr').textContent=g.status==='over'?'Back to main page':g.status==='waiting'?'Cancel game':'Surrender';result(g);
+  $('#log').innerHTML=g.log.slice().reverse().join('<br>')+(g.online[seat^1]||bot||g.status==='waiting'?'':'<br><i>Opponent disconnected</i>')}
 $('#again').onclick=()=>{location.href=location.pathname};$('#close').onclick=()=>$('#res').classList.add('hide');
 function result(g){if(g.status!=='over'||shown)return;shown=1;const w=g.winner===seat;
   $('#res h2').textContent=w?'Victory':'Defeat';$('#res h2').className=g.winner?'b':'o';
   $('#res p').textContent=(g.winner?'Blue':'Orange')+(g.names&&g.names[g.winner]?' ('+g.names[g.winner]+')':'')+' wins: '+g.why+'.';$('#res').classList.remove('hide')}
+// computer opponent: thinks in a Web Worker (ai.js), then presses the same buttons a player would, with short pauses so you can follow it
+function botTurn(){const g=game;if(!bot||!g||g.status!=='play'||g.turn!==bot.seat||thinking||botDone===g.deadline)return;
+  thinking=true;const turnKey=g.deadline,bpost=(op,uid,tid)=>post('act',{id,token:bot.tok,uid,op,tid});
+  if(g.cur&&g.cur.n){bpost('undo').then(r=>{if(r.error)botDone=turnKey}).finally(()=>{thinking=false});return} // page was reloaded mid-turn: start the turn again (once)
+  aiW=aiW||new Worker('ai.js');
+  aiW.onmessage=async e=>{const r=e.data;
+    if(!r||r.error||!r.ops){console.warn('AI failed',r);thinking=false;return}
+    console.log(`AI: depth ${r.depth}, ${r.nodes} positions, ${r.ms} ms`);
+    await new Promise(z=>setTimeout(z,300));
+    for(const o of r.ops){const res=await bpost(o.op,r.uid,o.tid).catch(()=>({error:'network'}));if(res.error)break;if(o.op!=='end')await new Promise(z=>setTimeout(z,o.op==='fire'?900:380))}
+    botDone=turnKey;thinking=false;botTurn()};
+  aiW.postMessage({units:g.units,side:bot.seat,level:bot.level})}
 function tick(){if(!game||game.status!=='play')return;const l=Math.max(0,game.deadline-(Date.now()+off));$('#bar i').style.width=l/(game.timer*10)+'%'}
 </script></body></html>

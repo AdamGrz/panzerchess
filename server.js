@@ -32,6 +32,10 @@ function nextTurn(g){
 function arm(g){clearTimeout(g.to);g.deadline=Date.now()+g.timer*1000;
   g.to=setTimeout(()=>{if(g.status!=='play')return;win(g,g.turn^1,(g.turn?'Blue':'Orange')+' ran out of time');send(g)},g.timer*1000)}
 function act(g,s,{op,uid,tid}){
+  if(op==='resign'){ // allowed at any time, not only on your turn
+    if(g.status==='waiting'){clearTimeout(g.to);games.delete(g.id);return}
+    if(g.status!=='play')return'Game is over';
+    g.cur=null;win(g,s^1,(s?'Blue':'Orange')+' surrendered');ev(g,'end');g.t=Date.now();return}
   if(g.status!=='play'||g.turn!==s)return'Not your turn';
   if(op==='undo'){if(!g.cur||!g.cur.n)return'Nothing to undo';if(g.undoUsed)return'Undo already used this turn';
     g.units=JSON.parse(g.snap);g.cur=null;g.undoUsed=1;g.log.push('Undo');ev(g,'undo');g.t=Date.now();return}
