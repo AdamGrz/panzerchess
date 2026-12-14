@@ -3,7 +3,7 @@
 <style>
 :root{--bg:#1d2125;--pn:#2a2f34;--ink:#e8e4d8;--am:#e0a43a;--or:#d2691e;--bl:#5d86b8}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px Bahnschrift,"Arial Narrow",system-ui,sans-serif}
-canvas{position:fixed;inset:0;width:100%;height:100%}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 #ui{position:fixed;top:10px;left:10px;width:230px;background:var(--pn);border:1px solid #444b52;padding:12px}
 #ui h2{margin:0 0 6px;font-size:18px;letter-spacing:.04em}
 button,select,input{font:inherit;background:#3a4147;color:var(--ink);border:1px solid #59626a;padding:7px 9px;cursor:pointer}
@@ -17,6 +17,8 @@ button:hover:not(:disabled){border-color:var(--am)}button:disabled{opacity:.4;cu
 .row{display:flex;align-items:center;gap:8px;background:var(--pn);border:1px solid #444b52;padding:7px 9px;margin-bottom:4px}.row b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small{color:#b9b4a6}
 .none{color:#b9b4a6;font-size:13px;padding:4px 0}#pl{font-size:14px;margin-bottom:6px}#msg{color:var(--am);min-height:1.2em}
 #res,#conf{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,22,25,.72)}#res div,#conf div{background:var(--pn);border:1px solid var(--am);padding:26px 34px;text-align:center;display:grid;gap:12px;min-width:270px}#res h2,#conf h2{margin:0;font-size:34px;letter-spacing:.05em}#res p,#conf p{margin:0}#surr{width:100%;margin-top:6px;border-color:#8a4b3a}
+#tut{position:fixed;left:10px;bottom:10px;z-index:20;background:var(--am);color:#111;border:0;font-weight:700;text-decoration:none;padding:7px 14px}#tut:hover{opacity:.9}
+#ui{max-height:calc(100vh - 64px);overflow:auto}
 .hide{display:none!important}.o{color:var(--or)}.b{color:var(--bl)}
 .by{display:block;font-size:13px;font-weight:400;letter-spacing:.04em;text-transform:none;margin-top:2px}.by a{color:inherit;text-decoration:underline}.by a:hover{opacity:.8}
 </style></head><body>
@@ -29,6 +31,7 @@ button:hover:not(:disabled){border-color:var(--am)}button:disabled{opacity:.4;cu
 <label style="display:block;margin-top:8px">Zoom<input id="zoom" type="range" min="0.5" max="2.5" step="0.05" value="1" style="width:100%"></label>
 <button id="view" style="margin-top:8px">View: isometric</button></div>
 <div id="res" class="hide"><div><h2></h2><p></p><button id="again">New game</button><button id="close">View board</button></div></div>
+<a id="tut" href="tutorial.html" target="_blank" rel="noopener">Tutorial</a>
 <div id="conf" class="hide"><div><h2>Surrender?</h2><p>Your opponent wins this game.</p><button id="yes">Surrender</button><button id="no">Keep fighting</button></div></div>
 <div id="lobby"><div><h1>Panzerchess<span class="by">by <a href="https://ag.adam-g-99c.workers.dev/">AdamG</a></span></h1>
 <input id="name" placeholder="Your name" maxlength="16" autocomplete="off">
@@ -39,7 +42,7 @@ button:hover:not(:disabled){border-color:var(--am)}button:disabled{opacity:.4;cu
 <label><input type="checkbox" id="priv"> Private (hidden from the list, invite link only)</label>
 <button id="create">Create game</button>
 <h3>Play the computer</h3>
-<label>Difficulty <select id="lvl"><option value="easy">Easy<option value="normal">Normal<option value="hard" selected>Hard</select></label>
+<label>Difficulty <select id="lvl"><option value="easy">Easy<option value="normal">Normal<option value="hard" selected>Hard (thinks up to 7 s)</select></label>
 <button id="cpu">Play vs computer</button><small style="color:#b9b4a6">Uses the turn timer and side chosen above.</small>
 <h3>Have a code?</h3>
 <div style="display:flex;gap:6px"><input id="code" placeholder="Game code" maxlength="8" style="flex:1;min-width:0"><button id="join">Join</button></div><div id="msg"></div>
@@ -65,7 +68,8 @@ const renderer=new T.WebGLRenderer({antialias:true});document.body.prepend(rende
 const scene=new T.Scene();scene.background=new T.Color(0x1d2125);
 scene.add(new T.HemisphereLight(0xffffff,0x555555,1.6));const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(-6,14,-4);scene.add(sun);
 const cam=new T.OrthographicCamera(-1,1,1,-1,.1,100);
-function setCam(){const k=iso?1:0,s=seat?-1:1,cx=5,cz=6;
+let panX=0,panZ=0; // board panning (left-drag); limited so the centre of the screen stays on the board
+function setCam(){const k=iso?1:0,s=seat?-1:1,cx=5+panX,cz=6+panZ;
   cam.position.set(cx-s*k*14,iso?16:24,cz-s*(iso?14:k*14+(seat?-.01:.01)));cam.up.set(0,1,0);if(!iso)cam.up.set(0,0,s);cam.lookAt(cx,0,cz);}
 function fit(){const w=innerWidth,h=innerHeight,v=iso?10.5:8.5,a=w/h;renderer.setSize(w,h);renderer.setPixelRatio(devicePixelRatio);
   cam.left=-v*a;cam.right=v*a;cam.top=v;cam.bottom=-v;cam.zoom=zoom;cam.updateProjectionMatrix();}
@@ -182,7 +186,17 @@ $('#yes').onclick=async()=>{$('#yes').disabled=true;await post('act',{id,token:t
 const KEY={z:'undo',w:'f',s:'b',q:'l',e:'r',a:'tl',d:'tr',f:'fire',Enter:'end'};
 addEventListener('keydown',e=>{if(!$('#conf').classList.contains('hide')){if(e.key==='Escape')$('#conf').classList.add('hide');return}if(e.key==='Escape')clearPick();if(KEY[e.key]&&e.target.tagName!=='INPUT')run(KEY[e.key])});
 const ray=new T.Raycaster();
-renderer.domElement.onpointerdown=e=>{if(!game)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),cam);
+// left button: a short click selects / fires; press and drag pans the board
+const cv=renderer.domElement,ground0=new T.Plane(new T.Vector3(0,1,0),0);let drag=null;
+function groundAt(e){cam.updateMatrixWorld();ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),cam);const p=new T.Vector3();return ray.ray.intersectPlane(ground0,p)?p:null}
+cv.onpointerdown=e=>{if(e.button!==0)return;drag={x:e.clientX,y:e.clientY,p:groundAt(e),moved:false}};
+cv.onpointermove=e=>{if(!drag)return;
+  if(!drag.moved){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;drag.moved=true;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'}
+  const p=groundAt(e);if(!p||!drag.p)return;
+  panX=Math.min(5,Math.max(-5,panX+drag.p.x-p.x));panZ=Math.min(6,Math.max(-6,panZ+drag.p.z-p.z));setCam()};
+cv.onpointerup=e=>{const d=drag;drag=null;cv.style.cursor='';if(d&&!d.moved)clickBoard(e)};
+cv.onpointercancel=()=>{drag=null;cv.style.cursor=''};
+function clickBoard(e){if(!game)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),cam);
   const hit=ray.intersectObjects(Object.values(meshes),true)[0];if(!hit){clearPick();return}const u=game.units.find(v=>v.id===hit.object.userData.uid);if(!u)return;
   if(u.s===seat){clearPick();if(!game.cur||game.cur.id===u.id){sel=u.id;play('click')}sync()}else if(sel)act('fire',u.id)};
 function ui(){const g=game,mine=g.turn===seat;if(pick&&(!mine||g.status!=='play'||(g.cur&&g.cur.fired)||!pick.every(i=>g.units.some(v=>v.id===i))))clearPick();
